@@ -9,6 +9,7 @@ import {
   ExtractionError,
   MAX_FILE_BYTES,
 } from './extract.js';
+import { generateReport, ReportError } from './report.js';
 
 const MAX_MULTIPART_OVERHEAD = 65536; // 64 KB for multipart boundaries & headers
 
@@ -97,6 +98,17 @@ export function createApp() {
     })
   );
 
+  app.use(
+    '/api/report',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many report downloads. Please wait a few minutes and try again.' },
+    })
+  );
+
   app.post('/api/extract', async (req, res, next) => {
     const contentType = String(req.headers['content-type'] || '');
     if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
@@ -130,6 +142,21 @@ export function createApp() {
       }
       if (err?.name === 'TypeError' && /multipart|form/i.test(String(err.message))) {
         return res.status(400).json({ error: 'Invalid file upload request.' });
+      }
+      next(err);
+    }
+  });
+
+  app.post('/api/report', express.json({ limit: '512kb' }), (req, res, next) => {
+    try {
+      const report = generateReport(req.body);
+      res.setHeader('Content-Type', report.contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${report.filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).send(report.buffer);
+    } catch (err) {
+      if (err instanceof ReportError) {
+        return res.status(err.status).json({ error: err.message, code: err.code });
       }
       next(err);
     }

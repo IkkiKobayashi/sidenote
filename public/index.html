@@ -152,9 +152,20 @@
       <!-- Analysis Results -->
       <div id="results" hidden aria-live="polite">
         <div class="results-banner">
-          <p id="mode-line" class="mode-line"></p>
-          <p id="mode-note" class="mode-note" hidden></p>
+          <div class="results-meta">
+            <p id="mode-line" class="mode-line"></p>
+            <p id="mode-note" class="mode-note" hidden></p>
+          </div>
+          <div class="export-actions" role="group" aria-label="Download analysis report">
+            <button id="export-pdf" type="button" class="btn btn-secondary btn-sm">
+              Download PDF report
+            </button>
+            <button id="export-txt" type="button" class="btn btn-quiet btn-sm">
+              Download TXT report
+            </button>
+          </div>
         </div>
+        <p id="export-status" class="export-status" role="status" aria-live="polite" hidden></p>
 
         <!-- 1. Document Overview -->
         <section id="overview" class="result-section" aria-labelledby="overview-heading">
@@ -332,7 +343,7 @@
             <h3>3. Review what to ask</h3>
             <p>
               Inspect the overview, risk breakdown, important conditions, and categorized questions
-              before signing or agreeing to the terms.
+              before signing or agreeing to the terms, then download a PDF or TXT report to keep.
             </p>
           </article>
         </div>

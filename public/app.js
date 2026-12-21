@@ -796,6 +796,92 @@ async function submitAskQuestion(rawQuestion) {
   }
 }
 
+function parseDownloadFilename(contentDisposition, fallback) {
+  const match = String(contentDisposition || '').match(/filename="([^"]+)"/i);
+  if (!match) return fallback;
+  const clean = match[1].replace(/[\\/\r\n\x00-\x1F\x7F"]/g, '').trim();
+  return clean || fallback;
+}
+
+async function exportReport(format) {
+  const statusEl = $('#export-status');
+  const pdfBtn = $('#export-pdf');
+  const txtBtn = $('#export-txt');
+
+  statusEl.classList.remove('is-error');
+  if (!state.result) {
+    statusEl.textContent = 'Analyze a document first before downloading a report.';
+    statusEl.classList.add('is-error');
+    statusEl.hidden = false;
+    return;
+  }
+
+  const label = format === 'pdf' ? 'PDF' : 'TXT';
+  pdfBtn.disabled = true;
+  txtBtn.disabled = true;
+  if (format === 'pdf') pdfBtn.textContent = 'Preparing PDF…';
+  else txtBtn.textContent = 'Preparing TXT…';
+  statusEl.textContent = `Building your ${label} report…`;
+  statusEl.hidden = false;
+
+  try {
+    const res = await fetch('/api/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        format,
+        analysis: state.result,
+        chatTurns: state.chatTurns,
+        metadata: {
+          filename: state.uploadedFile?.filename || '',
+          generatedAt: new Date().toISOString(),
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      let errMsg = `Could not generate the ${label} report.`;
+      try {
+        const errData = await res.json();
+        if (errData?.error) errMsg = errData.error;
+      } catch {
+        // Keep generic message
+      }
+      throw new Error(errMsg);
+    }
+
+    const blob = await res.blob();
+    const filename = parseDownloadFilename(
+      res.headers.get('Content-Disposition'),
+      `sidenote-report.${format}`
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    statusEl.textContent = `Downloaded ${filename}.`;
+    statusEl.classList.remove('is-error');
+    statusEl.hidden = false;
+  } catch (err) {
+    statusEl.textContent =
+      err.message === 'Failed to fetch'
+        ? 'Cannot reach the SideNote server. Start it with npm start.'
+        : err.message;
+    statusEl.classList.add('is-error');
+    statusEl.hidden = false;
+  } finally {
+    pdfBtn.disabled = false;
+    txtBtn.disabled = false;
+    pdfBtn.textContent = 'Download PDF report';
+    txtBtn.textContent = 'Download TXT report';
+  }
+}
+
 function renderResults(data, sourceText = '') {
   state.result = data;
   state.analyzedText = sourceText || $('#doc').value.trim();
@@ -807,6 +893,10 @@ function renderResults(data, sourceText = '') {
   $('#empty-state').hidden = true;
   $('#results').hidden = false;
   $('#ask-msg').textContent = '';
+  const exportStatus = $('#export-status');
+  exportStatus.textContent = '';
+  exportStatus.classList.remove('is-error');
+  exportStatus.hidden = true;
 
   $('#mode-line').textContent = MODE_LABELS[data.mode] || 'Analysis complete';
   const noteEl = $('#mode-note');
@@ -951,6 +1041,10 @@ function init() {
     state.chatTurns = [];
     $('#ask-msg').textContent = '';
     $('#ask-input').value = '';
+    const exportStatus = $('#export-status');
+    exportStatus.textContent = '';
+    exportStatus.classList.remove('is-error');
+    exportStatus.hidden = true;
     renderChatThread();
     setProgressVisible(false);
     updateCharCount();
@@ -990,10 +1084,22 @@ function init() {
     });
   });
 
+  $('#export-pdf').addEventListener('click', () => {
+    void exportReport('pdf');
+  });
+
+  $('#export-txt').addEventListener('click', () => {
+    void exportReport('txt');
+  });
+
   $('#clear-chat').addEventListener('click', () => {
     state.chatTurns = [];
     $('#ask-msg').textContent = '';
     $('#ask-input').value = '';
+    const exportStatus = $('#export-status');
+    exportStatus.textContent = '';
+    exportStatus.classList.remove('is-error');
+    exportStatus.hidden = true;
     renderChatThread();
   });
 
