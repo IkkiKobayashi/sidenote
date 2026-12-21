@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SideNote — the fine print, explained</title>
+<meta name="claude:search" content="SideNote is a document reader. You paste a lease, contract or form, and it shows each clause beside a plain-language note with a risk label and a list of questions to ask before signing. Warm paper look with highlighter-yellow notes. Similar to contract summary tools.">
+<style>
+:root{--bg:#faf6ee;--card:#fffdf8;--ink:#1d2433;--muted:#5b6475;--line:#e4dccb;--note:#fff1a8;--accent:#1f4fd8;--hi:#b42318;--hib:#fde4e1;--me:#8a5a00;--meb:#fdf0cc;--lo:#1a6b3a;--lob:#dff3e6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171f;--card:#1b1f2a;--ink:#f1ede4;--muted:#a7aebf;--line:#2c3240;--note:#4a4210;--accent:#8fb0ff;--hi:#ffb4ab;--hib:#4a1f1b;--me:#ffd98a;--meb:#43340d;--lo:#8be0aa;--lob:#143a24;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14171f;--card:#1b1f2a;--ink:#f1ede4;--muted:#a7aebf;--line:#2c3240;--note:#4a4210;--accent:#8fb0ff;--hi:#ffb4ab;--hib:#4a1f1b;--me:#ffd98a;--meb:#43340d;--lo:#8be0aa;--lob:#143a24;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:32px 20px 56px}
+h1{font:700 clamp(2.4rem,6vw,3.6rem)/1.05 Georgia,"Times New Roman",serif;margin:0 0 8px;letter-spacing:-.02em}
+h1 mark{background:var(--note);color:inherit;padding:0 .15em;border-radius:4px}
+.lead{color:var(--muted);margin:0 0 24px;max-width:56ch}
+textarea{width:100%;min-height:170px;padding:14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;resize:vertical}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 28px}
+button{min-height:44px;padding:0 20px;border-radius:999px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font:600 1rem inherit;cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.5;cursor:wait}
+.meta{color:var(--muted);font-size:.9rem;margin:0 0 12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px}
+.clause,.note{padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+.note{background:var(--note);border-color:transparent}
+.chip{display:inline-block;font-size:.8rem;font-weight:700;padding:2px 10px;border-radius:999px;margin-bottom:6px}
+.chip.high{background:var(--hib);color:var(--hi)}.chip.medium{background:var(--meb);color:var(--me)}.chip.low{background:var(--lob);color:var(--lo)}
+.row:hover .clause,.row:focus-within .clause{border-color:var(--accent)}
+h2{font:700 1.5rem Georgia,serif;margin:32px 0 8px}
+li{margin:6px 0}
+#msg{color:var(--hi);font-weight:600;min-height:1.5em}
+.fine{color:var(--muted);font-size:.9rem;margin-top:40px;border-top:1px solid var(--line);padding-top:16px}
+@media (max-width:700px){.row{grid-template-columns:1fr;gap:6px}}
+@media (prefers-reduced-motion:no-preference){.row{animation:in .35s ease both}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<main>
+<h1>Side<mark>Note</mark></h1>
+<p class="lead">Paste a lease, contract or form. SideNote puts a plain-language note beside every clause and lists what to ask before you sign.</p>
+<label for="doc" class="meta">Document text</label>
+<textarea id="doc" placeholder="Paste the text of your document here…"></textarea>
+<div class="bar"><button id="go" class="primary">Explain it</button><button id="sample">Try a sample</button></div>
+<p id="msg" role="alert"></p>
+<section id="out" aria-live="polite"></section>
+<p class="fine">SideNote gives plain-language explanations, not legal advice. For anything important, ask a qualified professional. When AI mode is on, your text is sent to Anthropic to write the notes.</p>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const SAMPLE = "1. Rent and Deposit. Tenant pays a security deposit of two months’ rent, refundable after the move-out inspection.\n\n2. Renewal. This lease renews automatically for another 12 months unless Tenant gives written notice 60 days before the end date.\n\n3. Late Fees. A penalty of 10% applies to any payment received more than 3 days late.\n\n4. Termination. Tenant may terminate early only by paying the remaining rent in full.";
+const INFO = [['medium','You pay money upfront; it comes back only after an inspection.','When, and under what conditions, is my deposit returned?'],['high','The lease extends itself for a year unless you give notice 60 days early.','How and when do I cancel to avoid renewal?'],['high','Paying even a few days late costs you an extra 10%.','What exactly triggers this charge, and how much is it?'],['high','Leaving early means paying all of the remaining rent.','Can I end it early, and what does that cost?']];
+const DEMO = { mode: 'preview', clauses: SAMPLE.split('\n\n').map((text, i) => ({ id: i + 1, text, risk: INFO[i][0], plain: INFO[i][1] })), questions: INFO.map((i) => i[2]) };
+const LABEL = { high: 'Look closely', medium: 'Worth checking', low: 'Looks routine' };
+const MODE = { basic: 'Basic checks (set ANTHROPIC_API_KEY for AI explanations)', ai: 'AI-assisted explanation', preview: 'Preview mode: run the server for live analysis' };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+function render(r) {
+  const out = $('#out'); out.replaceChildren();
+  out.append(el('p', 'meta', MODE[r.mode] + (r.note ? ' · ' + r.note : '')));
+  for (const c of r.clauses) {
+    const row = el('div', 'row'), n = el('div', 'note');
+    n.append(el('span', 'chip ' + c.risk, LABEL[c.risk]), el('div', '', c.plain));
+    const cl = el('div', 'clause', c.text); cl.tabIndex = 0;
+    row.append(cl, n); out.append(row);
+  }
+  if (r.questions.length) {
+    out.append(el('h2', '', 'Questions to ask before you sign'));
+    const ul = el('ul'); r.questions.forEach((q) => ul.append(el('li', '', q))); out.append(ul);
+  }
+}
+
+$('#sample').onclick = () => { $('#doc').value = SAMPLE; };
+$('#go').onclick = async () => {
+  const text = $('#doc').value.trim(), btn = $('#go'); $('#msg').textContent = '';
+  if (text.length < 20) { $('#msg').textContent = 'Paste a little more text first.'; return; }
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+    render(data);
+  } catch (e) {
+    if (text === SAMPLE.trim()) render(DEMO); else $('#msg').textContent = e.message === 'Failed to fetch' || e instanceof SyntaxError ? 'Cannot reach the SideNote server. Start it with npm start.' : e.message;
+  }
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>
