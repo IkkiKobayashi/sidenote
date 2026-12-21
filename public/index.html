@@ -255,6 +255,55 @@
           <div id="questions-content" class="card questions-card"></div>
           <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
         </section>
+
+        <!-- 7. Ask SideNote (Session-Only Document Chat) -->
+        <section id="ask-sidenote" class="result-section" aria-labelledby="ask-heading">
+          <div class="section-head section-head-row">
+            <div>
+              <h2 id="ask-heading">Ask SideNote</h2>
+              <p>
+                Ask about clauses, fees, deadlines, or what is missing. Conversation stays in this
+                session only and never fabricates terms absent from your document.
+              </p>
+            </div>
+            <button id="clear-chat" type="button" class="btn btn-quiet btn-sm">Clear chat</button>
+          </div>
+
+          <div class="card ask-card">
+            <div class="ask-starters" role="group" aria-label="Suggested questions">
+              <button type="button" class="chip-btn" data-ask-prompt="What are the main risks here?">
+                What are the main risks here?
+              </button>
+              <button type="button" class="chip-btn" data-ask-prompt="How can I cancel or leave early?">
+                How can I cancel or leave early?
+              </button>
+              <button type="button" class="chip-btn" data-ask-prompt="Are there extra fees or penalties?">
+                Are there extra fees or penalties?
+              </button>
+              <button type="button" class="chip-btn" data-ask-prompt="What important details are missing?">
+                What important details are missing?
+              </button>
+              <button type="button" class="chip-btn" data-ask-prompt="Do any clauses conflict?">
+                Do any clauses conflict?
+              </button>
+            </div>
+
+            <div id="ask-thread" class="ask-thread" aria-live="polite"></div>
+
+            <form id="ask-form" class="ask-form">
+              <label for="ask-input" class="sr-only">Ask a question about this document</label>
+              <input
+                id="ask-input"
+                type="text"
+                maxlength="500"
+                placeholder="Ask about your document, e.g. When is my deposit returned?"
+                autocomplete="off"
+              />
+              <button id="ask-submit" type="submit" class="btn btn-primary">Ask SideNote</button>
+            </form>
+            <p id="ask-msg" class="inline-msg" role="alert"></p>
+          </div>
+        </section>
       </div>
 
       <!-- Supporting Informational Sections -->

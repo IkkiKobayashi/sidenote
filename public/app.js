@@ -42,6 +42,8 @@ const QUESTION_TABS = ['All', 'Financial', 'Termination', 'Responsibilities', 'C
 
 const state = {
   result: null,
+  analyzedText: '',
+  chatTurns: [],
   uploadedFile: null,
   activeRiskFilter: 'all',
   activeQuestionTab: 'All',
@@ -658,14 +660,153 @@ function renderQuestions(catMap) {
   contentHost.append(ul);
 }
 
-function renderResults(data) {
+function renderChatThread() {
+  const host = $('#ask-thread');
+  host.replaceChildren();
+  const clearBtn = $('#clear-chat');
+  clearBtn.disabled = state.chatTurns.length === 0;
+
+  if (state.chatTurns.length === 0) {
+    host.append(
+      el(
+        'p',
+        'ask-empty',
+        'Pick a suggested question above or type your own to ask about specific clauses, fees, deadlines, or missing details.'
+      )
+    );
+    return;
+  }
+
+  for (const turn of state.chatTurns) {
+    const wrap = el('div', 'ask-turn');
+    wrap.append(el('div', 'ask-user-bubble', turn.question));
+
+    const card = el('div', 'ask-reply-card');
+    const r = turn.reply;
+
+    const meta = el('div', 'ask-reply-meta');
+    meta.append(el('span', 'tag', r.mode === 'ai' ? 'AI-assisted answer' : 'Document lookup'));
+    if (r.note) meta.append(el('span', 'mode-note', r.note));
+
+    const ans = el('p', 'ask-answer', r.answer);
+    card.append(meta, ans);
+
+    if (Array.isArray(r.explicitFacts) && r.explicitFacts.length > 0) {
+      card.append(el('span', 'sub-heading', 'Explicitly stated in document'));
+      const ul = el('ul', 'ask-fact-list');
+      for (const fact of r.explicitFacts) ul.append(el('li', '', fact));
+      card.append(ul);
+    }
+
+    if (r.interpretation) {
+      const interp = el('div', 'ask-interp-box');
+      interp.append(
+        el('span', 'sub-heading', 'Reading interpretation (not legal advice)'),
+        el('p', '', r.interpretation)
+      );
+      card.append(interp);
+    }
+
+    if (r.missingInfo) {
+      const miss = el('p', 'ask-missing-line');
+      miss.append(el('strong', '', 'Not specified / worth checking: '), document.createTextNode(r.missingInfo));
+      card.append(miss);
+    }
+
+    if (Array.isArray(r.citedClauseIds) && r.citedClauseIds.length > 0) {
+      const cites = el('div', 'ask-citations');
+      cites.append(el('span', 'clause-num', 'Referenced:'));
+      for (const cid of r.citedClauseIds) {
+        const jBtn = el('button', 'btn btn-quiet btn-sm', `Jump to Clause ${cid}`);
+        jBtn.type = 'button';
+        jBtn.addEventListener('click', () => jumpToClause(cid));
+        cites.append(jBtn);
+      }
+      card.append(cites);
+    }
+
+    if (r.suggestedFollowUp) {
+      const fu = el('div', 'ask-followup');
+      const textWrap = el('div');
+      textWrap.style.flex = '1';
+      textWrap.append(
+        el('span', 'sub-heading', 'Question to ask the other party'),
+        el('p', '', r.suggestedFollowUp)
+      );
+      const cBtn = el('button', 'btn btn-secondary btn-sm', 'Copy');
+      cBtn.type = 'button';
+      cBtn.addEventListener('click', () => copyText(r.suggestedFollowUp, cBtn, 'Copy'));
+      fu.append(textWrap, cBtn);
+      card.append(fu);
+    }
+
+    wrap.append(card);
+    host.append(wrap);
+  }
+}
+
+async function submitAskQuestion(rawQuestion) {
+  const askMsg = $('#ask-msg');
+  const submitBtn = $('#ask-submit');
+  const input = $('#ask-input');
+  askMsg.textContent = '';
+
+  const question = String(rawQuestion || '').trim();
+  if (!state.analyzedText || state.analyzedText.length < MIN_CHARS) {
+    askMsg.textContent = 'Analyze a document first before asking a question.';
+    return;
+  }
+  if (question.length < 2) {
+    askMsg.textContent = 'Enter a question of at least 2 characters.';
+    input.focus();
+    return;
+  }
+
+  const history = [];
+  for (const turn of state.chatTurns.slice(-4)) {
+    history.push({ role: 'user', content: turn.question });
+    history.push({ role: 'assistant', content: turn.reply.answer });
+  }
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Checking document…';
+
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: state.analyzedText, question, history }),
+    });
+    const reply = await res.json();
+    if (!res.ok) throw new Error(reply.error || 'Could not answer this question.');
+
+    state.chatTurns.push({ question, reply });
+    input.value = '';
+    renderChatThread();
+    const lastTurn = $('#ask-thread').lastElementChild;
+    if (lastTurn) lastTurn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (err) {
+    askMsg.textContent =
+      err.message === 'Failed to fetch' || err instanceof SyntaxError
+        ? 'Cannot reach the SideNote server. Start it with npm start.'
+        : err.message;
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Ask SideNote';
+  }
+}
+
+function renderResults(data, sourceText = '') {
   state.result = data;
+  state.analyzedText = sourceText || $('#doc').value.trim();
+  state.chatTurns = [];
   state.activeRiskFilter = 'all';
   state.activeQuestionTab = 'All';
   state.expandMode = 'auto';
 
   $('#empty-state').hidden = true;
   $('#results').hidden = false;
+  $('#ask-msg').textContent = '';
 
   $('#mode-line').textContent = MODE_LABELS[data.mode] || 'Analysis complete';
   const noteEl = $('#mode-note');
@@ -684,6 +825,7 @@ function renderResults(data) {
   renderMissingInformation(data.missingInformation);
   renderContradictions(data.contradictions);
   renderQuestions(data.categorizedQuestions);
+  renderChatThread();
 
   $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -718,7 +860,7 @@ async function runAnalysis() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not analyze this document.');
     finishProgress();
-    renderResults(data);
+    renderResults(data, text);
   } catch (err) {
     setProgressVisible(false);
     msg.textContent =
@@ -805,6 +947,11 @@ function init() {
     $('#results').hidden = true;
     $('#empty-state').hidden = false;
     state.result = null;
+    state.analyzedText = '';
+    state.chatTurns = [];
+    $('#ask-msg').textContent = '';
+    $('#ask-input').value = '';
+    renderChatThread();
     setProgressVisible(false);
     updateCharCount();
     $('#doc').focus();
@@ -831,6 +978,26 @@ function init() {
     copyText(lines.join('\n'), $('#copy-all-questions'), 'Copy all questions');
   });
 
+  $('#ask-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    void submitAskQuestion($('#ask-input').value);
+  });
+
+  document.querySelectorAll('[data-ask-prompt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const prompt = btn.dataset.askPrompt;
+      if (prompt) void submitAskQuestion(prompt);
+    });
+  });
+
+  $('#clear-chat').addEventListener('click', () => {
+    state.chatTurns = [];
+    $('#ask-msg').textContent = '';
+    $('#ask-input').value = '';
+    renderChatThread();
+  });
+
+  renderChatThread();
   updateCharCount();
 }
 

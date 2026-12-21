@@ -160,3 +160,41 @@ test('POST /api/extract rejects unsupported extensions and missing files', async
     assert.equal(emptyRes.status, 400);
   });
 });
+
+// ---- Milestone 4 Ask SideNote API tests ----
+test('POST /api/ask answers document questions and validates inputs', async () => {
+  await withServer(async (baseUrl) => {
+    const sampleDoc =
+      '1. Rent. Tenant pays PHP 12,000 monthly rent.\n\n2. Renewal. Lease renews automatically unless written notice is sent 60 days ahead.';
+
+    const okRes = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        text: sampleDoc,
+        question: 'How many days notice do I need to avoid renewal?',
+        history: [{ role: 'user', content: 'Does this lease auto-renew?' }],
+      }),
+    });
+    assert.equal(okRes.status, 200);
+    const body = await okRes.json();
+    assert.equal(body.mode, 'basic');
+    assert.ok(Array.isArray(body.explicitFacts));
+    assert.ok(body.citedClauseIds.includes(2));
+    assert.ok(body.interpretation.length > 0);
+
+    const shortQ = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: sampleDoc, question: '?' }),
+    });
+    assert.equal(shortQ.status, 400);
+
+    const noDoc = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'short', question: 'What is the rent?' }),
+    });
+    assert.equal(noDoc.status, 400);
+  });
+});

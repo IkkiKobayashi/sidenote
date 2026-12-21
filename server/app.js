@@ -2,6 +2,7 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { fileURLToPath } from 'node:url';
 import { analyze } from './analyze.js';
+import { askDocument } from './ask.js';
 import {
   cleanupStaleTempFiles,
   extractDocumentFromBuffer,
@@ -85,6 +86,17 @@ export function createApp() {
     })
   );
 
+  app.use(
+    '/api/ask',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 40,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many questions. Please wait a few minutes and try again.' },
+    })
+  );
+
   app.post('/api/extract', async (req, res, next) => {
     const contentType = String(req.headers['content-type'] || '');
     if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
@@ -142,6 +154,40 @@ export function createApp() {
       }
       const result = await analyze(text);
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/ask', async (req, res, next) => {
+    try {
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+      if (text.length < 20 || text.length > 20000) {
+        return res.status(400).json({
+          error: 'Analyze a document between 20 and 20,000 characters first.',
+        });
+      }
+      if (question.length < 2 || question.length > 500) {
+        return res.status(400).json({
+          error: 'Enter a question between 2 and 500 characters.',
+        });
+      }
+
+      const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
+      const history = rawHistory
+        .filter(
+          (item) =>
+            item &&
+            (item.role === 'user' || item.role === 'assistant') &&
+            typeof item.content === 'string' &&
+            item.content.trim()
+        )
+        .slice(-8)
+        .map((item) => ({ role: item.role, content: item.content.trim().slice(0, 800) }));
+
+      const reply = await askDocument({ text, question, history });
+      res.json(reply);
     } catch (err) {
       next(err);
     }
