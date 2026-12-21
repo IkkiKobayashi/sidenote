@@ -82,6 +82,8 @@ test('POST /api/analyze returns complete Milestone 1 payload shape', async () =>
     assert.ok(body.overview);
     assert.equal(body.overview.clausesAnalyzed, 2);
     assert.ok(Array.isArray(body.hiddenConditions));
+    assert.ok(Array.isArray(body.missingInformation));
+    assert.ok(Array.isArray(body.contradictions));
     assert.equal(body.clauses.length, 2);
     assert.ok(body.categorizedQuestions);
     assert.ok(Array.isArray(body.questions));

@@ -163,7 +163,40 @@
           <div id="clauses-content" class="clauses-list"></div>
         </section>
 
-        <!-- 5. Questions to Ask -->
+        <!-- 5. Missing Information -->
+        <section id="missing-info" class="result-section" aria-labelledby="missing-heading">
+          <div class="section-head section-head-row">
+            <div>
+              <h2 id="missing-heading">Missing information</h2>
+              <p>
+                Common details that are not spelled out in this document type. These are practical
+                reading prompts, not claims about legal requirements.
+              </p>
+            </div>
+            <button id="copy-missing-questions" type="button" class="btn btn-quiet btn-sm">
+              Copy missing-info questions
+            </button>
+          </div>
+          <div id="missing-content" class="missing-grid"></div>
+        </section>
+
+        <!-- 6. Potential Inconsistencies (Contradiction Detector) -->
+        <section
+          id="contradictions"
+          class="result-section"
+          aria-labelledby="contradictions-heading"
+        >
+          <div class="section-head">
+            <h2 id="contradictions-heading">Potential inconsistencies</h2>
+            <p>
+              Clauses that appear to pull in different directions. These are points worth
+              clarifying rather than definitive legal contradictions.
+            </p>
+          </div>
+          <div id="contradictions-content" class="conditions-list"></div>
+        </section>
+
+        <!-- 7. Questions to Ask -->
         <section id="questions" class="result-section" aria-labelledby="questions-heading">
           <div class="section-head section-head-row">
             <div>

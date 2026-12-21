@@ -806,6 +806,66 @@ html[data-theme='light'] .mode-line {
   font-size: 0.94rem;
 }
 
+/* Missing Information & Contradictions */
+.missing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 12px;
+}
+
+.missing-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 18px;
+}
+
+.missing-card h3 {
+  margin: 0 0 6px;
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+
+.missing-card p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}
+
+.missing-question {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.contradiction-card {
+  border: 1px solid var(--risk-high-line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 18px;
+}
+
+.contradiction-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.contradiction-clauses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* Filter bars & tabs */
 .filter-bar {
   display: flex;

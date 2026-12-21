@@ -8,6 +8,7 @@ const SAMPLES = {
     '3. Late Fees and Surcharges. A penalty of 10% applies to any payment received more than 3 days late, plus an administrative fee of ₱500 per reminder notice.',
     '4. Early Termination. Tenant may terminate early only by paying the remaining rent in full, and Landlord may modify house rules and parking fees at any time at its sole discretion.',
     '5. Maintenance and Quiet Use. Tenant will keep the unit clean and handle general wear and tear inside the premises.',
+    '6. Fixed Terms and Refunds. Monthly rent and fees remain fixed for the 12-month term unless agreed in writing by both parties, and all deposits are non-refundable upon early move-out.',
   ].join('\n\n'),
   employment: [
     '1. Compensation. Employee receives a monthly salary of ₱28,000, paid in two installments on the 15th and 30th of each month.',
@@ -399,6 +400,90 @@ function getAllCategorizedItems(catMap) {
   return all;
 }
 
+function renderMissingInformation(items) {
+  const host = $('#missing-content');
+  host.replaceChildren();
+  const copyAllBtn = $('#copy-missing-questions');
+  copyAllBtn.disabled = !items || items.length === 0;
+
+  if (!items || items.length === 0) {
+    host.append(
+      el(
+        'div',
+        'all-clear',
+        'Common key details for this document type appear to be mentioned. Still verify dates, amounts, and names match what you agreed to.'
+      )
+    );
+    return;
+  }
+
+  for (const item of items) {
+    const card = el('article', 'missing-card');
+    const top = el('div');
+    top.append(el('span', 'tag', 'Not specified'), el('h3', '', item.topic), el('p', '', item.whyItMatters));
+    top.firstChild.style.marginBottom = '8px';
+
+    const qBlock = el('div', 'missing-question');
+    qBlock.append(el('span', 'sub-heading', 'Question to ask'), el('p', '', item.question));
+
+    const actions = el('div', 'condition-actions');
+    const copyBtn = el('button', 'btn btn-secondary btn-sm', 'Copy question');
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', () => copyText(item.question, copyBtn, 'Copy question'));
+    actions.append(copyBtn);
+
+    card.append(top, qBlock, actions);
+    host.append(card);
+  }
+}
+
+function renderContradictions(items) {
+  const host = $('#contradictions-content');
+  host.replaceChildren();
+
+  if (!items || items.length === 0) {
+    host.append(
+      el(
+        'div',
+        'all-clear',
+        'No obvious conflicts between clauses were detected in this text. Still read clauses together to make sure terms align.'
+      )
+    );
+    return;
+  }
+
+  for (const item of items) {
+    const card = el('article', 'contradiction-card');
+    const top = el('div', 'contradiction-top');
+    const titleWrap = el('div');
+    titleWrap.append(
+      el('span', 'condition-cat', item.topic),
+    );
+    const badge = el('span', 'badge high', 'Check consistency');
+    top.append(titleWrap, badge);
+
+    const explain = el('p', 'condition-detail', item.explanation);
+    const ask = el('p', 'condition-detail');
+    ask.append(el('strong', '', 'Suggested clarification: '), document.createTextNode(item.question));
+
+    const actions = el('div', 'condition-actions');
+    for (const cid of item.clauseIds) {
+      const jumpBtn = el('button', 'btn btn-quiet btn-sm', `Jump to Clause ${cid}`);
+      jumpBtn.type = 'button';
+      jumpBtn.addEventListener('click', () => jumpToClause(cid));
+      actions.append(jumpBtn);
+    }
+
+    const copyBtn = el('button', 'btn btn-secondary btn-sm', 'Copy question');
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', () => copyText(item.question, copyBtn, 'Copy question'));
+    actions.append(copyBtn);
+
+    card.append(top, explain, ask, actions);
+    host.append(card);
+  }
+}
+
 function renderQuestions(catMap) {
   const tabsHost = $('#question-tabs');
   const contentHost = $('#questions-content');
@@ -486,6 +571,8 @@ function renderResults(data) {
   renderRiskSummary(data.overview);
   renderHiddenConditions(data.hiddenConditions);
   renderClauseSection(data.clauses);
+  renderMissingInformation(data.missingInformation);
+  renderContradictions(data.contradictions);
   renderQuestions(data.categorizedQuestions);
 
   $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -578,6 +665,13 @@ function init() {
     if (!state.result) return;
     state.expandMode = state.expandMode === 'all' ? 'none' : 'all';
     renderClauseSection(state.result.clauses);
+  });
+
+  $('#copy-missing-questions').addEventListener('click', () => {
+    const items = state.result?.missingInformation || [];
+    if (!items.length) return;
+    const lines = items.map((m) => `[${m.topic}] ${m.question}`);
+    copyText(lines.join('\n'), $('#copy-missing-questions'), 'Copy missing-info questions');
   });
 
   $('#copy-all-questions').addEventListener('click', () => {
