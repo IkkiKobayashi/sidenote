@@ -1,92 +1,260 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SideNote — the fine print, explained</title>
-<meta name="claude:search" content="SideNote is a document reader. You paste a lease, contract or form, and it shows each clause beside a plain-language note with a risk label and a list of questions to ask before signing. Warm paper look with highlighter-yellow notes. Similar to contract summary tools.">
-<style>
-:root{--bg:#faf6ee;--card:#fffdf8;--ink:#1d2433;--muted:#5b6475;--line:#e4dccb;--note:#fff1a8;--accent:#1f4fd8;--hi:#b42318;--hib:#fde4e1;--me:#8a5a00;--meb:#fdf0cc;--lo:#1a6b3a;--lob:#dff3e6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171f;--card:#1b1f2a;--ink:#f1ede4;--muted:#a7aebf;--line:#2c3240;--note:#4a4210;--accent:#8fb0ff;--hi:#ffb4ab;--hib:#4a1f1b;--me:#ffd98a;--meb:#43340d;--lo:#8be0aa;--lob:#143a24;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#14171f;--card:#1b1f2a;--ink:#f1ede4;--muted:#a7aebf;--line:#2c3240;--note:#4a4210;--accent:#8fb0ff;--hi:#ffb4ab;--hib:#4a1f1b;--me:#ffd98a;--meb:#43340d;--lo:#8be0aa;--lob:#143a24;color-scheme:dark}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1000px;margin:0 auto;padding:32px 20px 56px}
-h1{font:700 clamp(2.4rem,6vw,3.6rem)/1.05 Georgia,"Times New Roman",serif;margin:0 0 8px;letter-spacing:-.02em}
-h1 mark{background:var(--note);color:inherit;padding:0 .15em;border-radius:4px}
-.lead{color:var(--muted);margin:0 0 24px;max-width:56ch}
-textarea{width:100%;min-height:170px;padding:14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;resize:vertical}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.bar{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 28px}
-button{min-height:44px;padding:0 20px;border-radius:999px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font:600 1rem inherit;cursor:pointer}
-button.primary{background:var(--ink);color:var(--bg)}
-button:disabled{opacity:.5;cursor:wait}
-.meta{color:var(--muted);font-size:.9rem;margin:0 0 12px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px}
-.clause,.note{padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
-.note{background:var(--note);border-color:transparent}
-.chip{display:inline-block;font-size:.8rem;font-weight:700;padding:2px 10px;border-radius:999px;margin-bottom:6px}
-.chip.high{background:var(--hib);color:var(--hi)}.chip.medium{background:var(--meb);color:var(--me)}.chip.low{background:var(--lob);color:var(--lo)}
-.row:hover .clause,.row:focus-within .clause{border-color:var(--accent)}
-h2{font:700 1.5rem Georgia,serif;margin:32px 0 8px}
-li{margin:6px 0}
-#msg{color:var(--hi);font-weight:600;min-height:1.5em}
-.fine{color:var(--muted);font-size:.9rem;margin-top:40px;border-top:1px solid var(--line);padding-top:16px}
-@media (max-width:700px){.row{grid-template-columns:1fr;gap:6px}}
-@media (prefers-reduced-motion:no-preference){.row{animation:in .35s ease both}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
-</style>
-</head>
-<body>
-<main>
-<h1>Side<mark>Note</mark></h1>
-<p class="lead">Paste a lease, contract or form. SideNote puts a plain-language note beside every clause and lists what to ask before you sign.</p>
-<label for="doc" class="meta">Document text</label>
-<textarea id="doc" placeholder="Paste the text of your document here…"></textarea>
-<div class="bar"><button id="go" class="primary">Explain it</button><button id="sample">Try a sample</button></div>
-<p id="msg" role="alert"></p>
-<section id="out" aria-live="polite"></section>
-<p class="fine">SideNote gives plain-language explanations, not legal advice. For anything important, ask a qualified professional. When AI mode is on, your text is sent to Anthropic to write the notes.</p>
-</main>
-<script>
-const $ = (s) => document.querySelector(s);
-const SAMPLE = "1. Rent and Deposit. Tenant pays a security deposit of two months’ rent, refundable after the move-out inspection.\n\n2. Renewal. This lease renews automatically for another 12 months unless Tenant gives written notice 60 days before the end date.\n\n3. Late Fees. A penalty of 10% applies to any payment received more than 3 days late.\n\n4. Termination. Tenant may terminate early only by paying the remaining rent in full.";
-const INFO = [['medium','You pay money upfront; it comes back only after an inspection.','When, and under what conditions, is my deposit returned?'],['high','The lease extends itself for a year unless you give notice 60 days early.','How and when do I cancel to avoid renewal?'],['high','Paying even a few days late costs you an extra 10%.','What exactly triggers this charge, and how much is it?'],['high','Leaving early means paying all of the remaining rent.','Can I end it early, and what does that cost?']];
-const DEMO = { mode: 'preview', clauses: SAMPLE.split('\n\n').map((text, i) => ({ id: i + 1, text, risk: INFO[i][0], plain: INFO[i][1] })), questions: INFO.map((i) => i[2]) };
-const LABEL = { high: 'Look closely', medium: 'Worth checking', low: 'Looks routine' };
-const MODE = { basic: 'Basic checks (set ANTHROPIC_API_KEY for AI explanations)', ai: 'AI-assisted explanation', preview: 'Preview mode: run the server for live analysis' };
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>SideNote — Understand Before You Sign</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#home">Skip to document input</a>
 
-function render(r) {
-  const out = $('#out'); out.replaceChildren();
-  out.append(el('p', 'meta', MODE[r.mode] + (r.note ? ' · ' + r.note : '')));
-  for (const c of r.clauses) {
-    const row = el('div', 'row'), n = el('div', 'note');
-    n.append(el('span', 'chip ' + c.risk, LABEL[c.risk]), el('div', '', c.plain));
-    const cl = el('div', 'clause', c.text); cl.tabIndex = 0;
-    row.append(cl, n); out.append(row);
-  }
-  if (r.questions.length) {
-    out.append(el('h2', '', 'Questions to ask before you sign'));
-    const ul = el('ul'); r.questions.forEach((q) => ul.append(el('li', '', q))); out.append(ul);
-  }
-}
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#home" aria-label="SideNote home">
+          <span class="wordmark">Side<mark>Note</mark></span>
+          <span class="slogan">Understand before you sign.</span>
+        </a>
 
-$('#sample').onclick = () => { $('#doc').value = SAMPLE; };
-$('#go').onclick = async () => {
-  const text = $('#doc').value.trim(), btn = $('#go'); $('#msg').textContent = '';
-  if (text.length < 20) { $('#msg').textContent = 'Paste a little more text first.'; return; }
-  btn.disabled = true;
-  try {
-    const res = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
-    render(data);
-  } catch (e) {
-    if (text === SAMPLE.trim()) render(DEMO); else $('#msg').textContent = e.message === 'Failed to fetch' || e instanceof SyntaxError ? 'Cannot reach the SideNote server. Start it with npm start.' : e.message;
-  }
-  btn.disabled = false;
-};
-</script>
-</body>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#home">Home</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="#about">About</a>
+          <a href="#disclaimer">Disclaimer</a>
+        </nav>
+
+        <button
+          id="theme-toggle"
+          type="button"
+          class="btn btn-quiet btn-sm"
+          aria-pressed="false"
+          aria-label="Switch to light paper theme"
+        >
+          Light paper
+        </button>
+      </div>
+    </header>
+
+    <main class="container page-main">
+      <!-- 1. Home & Input Workspace -->
+      <section id="home" class="hero-section rise-in" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title">Read the fine print in plain language.</h1>
+          <p class="lead">
+            Paste a lease, contract, employment agreement, or school form. SideNote explains each
+            clause, flags concerning wording, and lists questions to ask before you sign.
+          </p>
+        </div>
+
+        <div class="card composer-card">
+          <div class="composer-top">
+            <label for="doc" class="field-label">Document text</label>
+            <div class="sample-row" role="group" aria-label="Load a sample document">
+              <span class="sample-hint">Try a sample:</span>
+              <button type="button" class="chip-btn" data-sample="lease">Residential lease</button>
+              <button type="button" class="chip-btn" data-sample="employment">Employment offer</button>
+              <button type="button" class="chip-btn" data-sample="school">School waiver</button>
+            </div>
+          </div>
+
+          <textarea
+            id="doc"
+            rows="9"
+            maxlength="20000"
+            placeholder="Paste clauses, numbered sections, or full text from your document here (20 to 20,000 characters)…"
+            aria-describedby="char-count doc-hint"
+          ></textarea>
+
+          <div class="composer-meta">
+            <span id="doc-hint" class="muted">
+              Processed in memory only. Nothing is stored in a database.
+            </span>
+            <span id="char-count" class="char-count" aria-live="polite">0 / 20,000 characters</span>
+          </div>
+
+          <div class="action-row">
+            <button id="go" type="button" class="btn btn-primary">Analyze document</button>
+            <button id="clear" type="button" class="btn btn-secondary">Clear</button>
+          </div>
+
+          <p id="msg" class="inline-msg" role="alert" aria-live="assertive"></p>
+
+          <div id="progress-panel" class="progress-panel" hidden aria-live="polite">
+            <p class="progress-title">Analyzing your document…</p>
+            <ol class="progress-steps">
+              <li id="step-send" class="progress-step">Sending text to the SideNote analyzer</li>
+              <li id="step-check" class="progress-step">Checking clauses, risk levels, and conditions</li>
+              <li id="step-render" class="progress-step">Preparing your summary and questions</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- Empty state before first analysis -->
+      <section id="empty-state" class="empty-card rise-in" aria-label="Ready to analyze">
+        <h2>Ready when you are</h2>
+        <p>
+          Paste at least 20 characters above—or pick one of the three samples—to view a document
+          overview, four-level risk summary, important conditions, expandable clause cards, and
+          categorized questions to ask before signing.
+        </p>
+      </section>
+
+      <!-- Analysis Results -->
+      <div id="results" hidden aria-live="polite">
+        <div class="results-banner">
+          <p id="mode-line" class="mode-line"></p>
+          <p id="mode-note" class="mode-note" hidden></p>
+        </div>
+
+        <!-- 1. Document Overview -->
+        <section id="overview" class="result-section" aria-labelledby="overview-heading">
+          <div class="section-head">
+            <h2 id="overview-heading">Document overview</h2>
+            <p>High-level summary built strictly from the clauses present in your text.</p>
+          </div>
+          <div id="overview-content" class="card overview-card"></div>
+        </section>
+
+        <!-- 2. Risk Summary -->
+        <section id="risk-summary" class="result-section" aria-labelledby="risk-heading">
+          <div class="section-head">
+            <h2 id="risk-heading">Risk summary</h2>
+            <p>Select any risk level to filter the clause analysis below.</p>
+          </div>
+          <div id="risk-content" class="card risk-card"></div>
+        </section>
+
+        <!-- 3. Important Conditions (Hidden Conditions Detector) -->
+        <section
+          id="important-conditions"
+          class="result-section"
+          aria-labelledby="conditions-heading"
+        >
+          <div class="section-head">
+            <h2 id="conditions-heading">Important conditions</h2>
+            <p>
+              Automatically highlighted clauses involving renewals, extra fees, penalties, exit
+              restrictions, broad liability, vague duties, or unilateral changes.
+            </p>
+          </div>
+          <div id="conditions-content" class="conditions-list"></div>
+        </section>
+
+        <!-- 4. Individual Clause Analysis -->
+        <section id="clauses" class="result-section" aria-labelledby="clauses-heading">
+          <div class="section-head section-head-row">
+            <div>
+              <h2 id="clauses-heading">Individual clause analysis</h2>
+              <p>Open any clause to read the plain explanation, reasoning, and implications.</p>
+            </div>
+            <button id="toggle-all-clauses" type="button" class="btn btn-quiet btn-sm">
+              Expand all
+            </button>
+          </div>
+
+          <div id="clause-filters" class="filter-bar" role="group" aria-label="Filter clauses by risk"></div>
+          <div id="clauses-content" class="clauses-list"></div>
+        </section>
+
+        <!-- 5. Questions to Ask -->
+        <section id="questions" class="result-section" aria-labelledby="questions-heading">
+          <div class="section-head section-head-row">
+            <div>
+              <h2 id="questions-heading">Questions to ask before you sign</h2>
+              <p>Grouped by topic so you can clarify details clearly with the other party.</p>
+            </div>
+            <button id="copy-all-questions" type="button" class="btn btn-secondary btn-sm">
+              Copy all questions
+            </button>
+          </div>
+
+          <div id="question-tabs" class="filter-bar" role="tablist" aria-label="Question categories"></div>
+          <div id="questions-content" class="card questions-card"></div>
+          <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <!-- Supporting Informational Sections -->
+      <section id="how-it-works" class="info-section" aria-labelledby="how-heading">
+        <div class="section-head">
+          <h2 id="how-heading">How it works</h2>
+          <p>Three straightforward steps with clear fallback when AI is unavailable.</p>
+        </div>
+        <div class="info-grid">
+          <article class="card info-card">
+            <h3>1. Paste your text</h3>
+            <p>
+              SideNote splits the document into numbered clauses while respecting common
+              abbreviations like Mr., Ms., Inc., and Php.
+            </p>
+          </article>
+          <article class="card info-card">
+            <h3>2. Explain and classify</h3>
+            <p>
+              When configured, Anthropic’s API explains each clause cautiously. Without a key—or if
+              AI is unreachable—SideNote runs its local rule checks automatically.
+            </p>
+          </article>
+          <article class="card info-card">
+            <h3>3. Review what to ask</h3>
+            <p>
+              Inspect the overview, risk breakdown, important conditions, and categorized questions
+              before signing or agreeing to the terms.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="about" class="info-section" aria-labelledby="about-heading">
+        <div class="section-head">
+          <h2 id="about-heading">About SideNote</h2>
+        </div>
+        <div class="card prose-card">
+          <p>
+            SideNote helps students, renters, job seekers, and everyday readers make sense of
+            formal documents—leases, contracts, employment agreements, and school forms—without
+            guessing at dense wording.
+          </p>
+          <p>
+            The app is stateless by design: documents are analyzed in memory and never saved to a
+            database or tied to an account. When AI mode is enabled, your submitted text is sent to
+            the Anthropic Messages API strictly to generate plain-language notes.
+          </p>
+        </div>
+      </section>
+
+      <section id="disclaimer" class="info-section" aria-labelledby="disclaimer-heading">
+        <div class="section-head">
+          <h2 id="disclaimer-heading">Disclaimer</h2>
+        </div>
+        <div class="card disclaimer-card">
+          <p>
+            <strong>SideNote is not a legal adviser.</strong> Explanations, risk indicators, and
+            suggested questions are generated for educational and reading-support purposes only.
+          </p>
+          <p>
+            A <strong>LOW — Generally Clear</strong> label does not mean a clause is legally safe,
+            and automated checks can miss context-specific issues. For binding, high-value, or
+            disputed agreements, consult a qualified lawyer or trusted adviser before signing.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>SideNote — Understand before you sign.</span>
+        <span class="muted">Educational reading support · Not legal advice</span>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>

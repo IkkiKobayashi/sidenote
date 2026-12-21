@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../server/app.js';
+
+async function withServer(fn) {
+  const app = createApp();
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    await fn(baseUrl);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test('GET /api/health returns ok and security headers', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/health`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(typeof body.ai, 'boolean');
+  });
+});
+
+test('POST /api/analyze rejects text shorter than 20 characters', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'Too short.' }),
+    });
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.match(body.error, /20 and 20,000/);
+  });
+});
+
+test('POST /api/analyze rejects text longer than 20,000 characters', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'a'.repeat(20001) }),
+    });
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.match(body.error, /20 and 20,000/);
+  });
+});
+
+test('POST /api/analyze rejects malformed JSON safely', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{invalid json',
+    });
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.error, 'Invalid request.');
+  });
+});
+
+test('POST /api/analyze returns complete Milestone 1 payload shape', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        text: '1. Rent. Tenant pays ₱12,000 monthly rent.\n\n2. Renewal. This lease renews automatically unless written notice is given 60 days ahead.',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.mode, 'basic');
+    assert.ok(body.overview);
+    assert.equal(body.overview.clausesAnalyzed, 2);
+    assert.ok(Array.isArray(body.hiddenConditions));
+    assert.equal(body.clauses.length, 2);
+    assert.ok(body.categorizedQuestions);
+    assert.ok(Array.isArray(body.questions));
+  });
+});
