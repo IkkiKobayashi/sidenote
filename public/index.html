@@ -116,7 +116,7 @@
 
           <div class="composer-meta">
             <span id="doc-hint" class="muted">
-              Processed in memory only. Nothing is stored in a database.
+              Processed in memory only. Nothing is stored in a database · Press Ctrl+Enter to analyze.
             </span>
             <span id="char-count" class="char-count" aria-live="polite">0 / 20,000 characters</span>
           </div>
@@ -150,7 +150,8 @@
       </section>
 
       <!-- Analysis Results -->
-      <div id="results" hidden aria-live="polite">
+      <div id="results" hidden>
+        <p id="results-live" class="sr-only" role="status" aria-live="polite"></p>
         <div class="results-banner">
           <div class="results-meta">
             <p id="mode-line" class="mode-line"></p>
@@ -263,11 +264,11 @@
           </div>
 
           <div id="question-tabs" class="filter-bar" role="tablist" aria-label="Question categories"></div>
-          <div id="questions-content" class="card questions-card"></div>
+          <div id="questions-content" class="card questions-card" role="tabpanel" aria-label="Filtered questions"></div>
           <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
         </section>
 
-        <!-- 7. Ask SideNote (Session-Only Document Chat) -->
+        <!-- 8. Ask SideNote (Session-Only Document Chat) -->
         <section id="ask-sidenote" class="result-section" aria-labelledby="ask-heading">
           <div class="section-head section-head-row">
             <div>

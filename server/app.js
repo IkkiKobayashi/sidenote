@@ -51,8 +51,35 @@ function readRawRequestBody(req, maxBytes) {
   });
 }
 
-export function createApp() {
+const DEFAULT_RATE_LIMITS = {
+  analyze: { windowMs: 15 * 60 * 1000, limit: 20 },
+  extract: { windowMs: 15 * 60 * 1000, limit: 30 },
+  ask: { windowMs: 15 * 60 * 1000, limit: 40 },
+  report: { windowMs: 15 * 60 * 1000, limit: 30 },
+};
+
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join('; ');
+
+export function createApp(options = {}) {
   cleanupStaleTempFiles();
+
+  const limits = {
+    analyze: { ...DEFAULT_RATE_LIMITS.analyze, ...(options.rateLimits?.analyze || {}) },
+    extract: { ...DEFAULT_RATE_LIMITS.extract, ...(options.rateLimits?.extract || {}) },
+    ask: { ...DEFAULT_RATE_LIMITS.ask, ...(options.rateLimits?.ask || {}) },
+    report: { ...DEFAULT_RATE_LIMITS.report, ...(options.rateLimits?.report || {}) },
+  };
 
   const app = express();
   const publicDir = fileURLToPath(new URL('../public', import.meta.url));
@@ -62,14 +89,22 @@ export function createApp() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Content-Security-Policy', CSP_HEADER);
+    next();
+  });
+
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     next();
   });
 
   app.use(
     '/api/analyze',
     rateLimit({
-      windowMs: 15 * 60 * 1000,
-      limit: 20,
+      windowMs: limits.analyze.windowMs,
+      limit: limits.analyze.limit,
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Too many requests. Please try again in a few minutes.' },
@@ -79,8 +114,8 @@ export function createApp() {
   app.use(
     '/api/extract',
     rateLimit({
-      windowMs: 15 * 60 * 1000,
-      limit: 30,
+      windowMs: limits.extract.windowMs,
+      limit: limits.extract.limit,
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Too many upload requests. Please try again in a few minutes.' },
@@ -90,8 +125,8 @@ export function createApp() {
   app.use(
     '/api/ask',
     rateLimit({
-      windowMs: 15 * 60 * 1000,
-      limit: 40,
+      windowMs: limits.ask.windowMs,
+      limit: limits.ask.limit,
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Too many questions. Please wait a few minutes and try again.' },
@@ -101,8 +136,8 @@ export function createApp() {
   app.use(
     '/api/report',
     rateLimit({
-      windowMs: 15 * 60 * 1000,
-      limit: 30,
+      windowMs: limits.report.windowMs,
+      limit: limits.report.limit,
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Too many report downloads. Please wait a few minutes and try again.' },
@@ -163,7 +198,15 @@ export function createApp() {
   });
 
   app.use(express.json({ limit: '100kb' }));
-  app.use(express.static(publicDir));
+  app.use(
+    express.static(publicDir, {
+      etag: true,
+      lastModified: true,
+      setHeaders: (res) => {
+        res.setHeader('Cache-Control', 'no-cache');
+      },
+    })
+  );
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -218,6 +261,10 @@ export function createApp() {
     } catch (err) {
       next(err);
     }
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   app.use((err, _req, res, _next) => {

@@ -1102,6 +1102,10 @@ html[data-theme='light'] .mode-line {
   cursor: pointer;
 }
 
+.clause-toggle:focus-visible {
+  outline-offset: -2px;
+}
+
 .clause-toggle-main {
   display: flex;
   flex-wrap: wrap;

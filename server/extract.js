@@ -61,15 +61,19 @@ function normalizeExtractedText(raw) {
     .trim();
 }
 
+function isValidXmlCodePoint(cp) {
+  return Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff);
+}
+
 function decodeXmlEntities(input) {
   return input
     .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
       const cp = parseInt(hex, 16);
-      return Number.isFinite(cp) && cp > 0 ? String.fromCodePoint(cp) : '';
+      return isValidXmlCodePoint(cp) ? String.fromCodePoint(cp) : '';
     })
     .replace(/&#(\d+);/g, (_m, dec) => {
       const cp = parseInt(dec, 10);
-      return Number.isFinite(cp) && cp > 0 ? String.fromCodePoint(cp) : '';
+      return isValidXmlCodePoint(cp) ? String.fromCodePoint(cp) : '';
     })
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
