@@ -53,6 +53,49 @@
         </div>
 
         <div class="card composer-card">
+          <div
+            id="dropzone"
+            class="dropzone"
+            role="region"
+            aria-label="Upload a PDF, DOCX, or TXT document"
+          >
+            <input
+              id="file-input"
+              type="file"
+              accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+              hidden
+            />
+            <div class="dropzone-copy">
+              <p class="dropzone-title">Drop a PDF, DOCX, or TXT file here</p>
+              <p class="dropzone-hint">
+                Up to 5 MB · Extracted temporarily in memory and deleted right after reading.
+              </p>
+            </div>
+            <button id="choose-file" type="button" class="btn btn-secondary btn-sm">
+              Choose file
+            </button>
+          </div>
+
+          <p id="upload-progress" class="upload-progress" hidden aria-live="polite"></p>
+
+          <div id="file-preview" class="file-preview-card" hidden aria-live="polite">
+            <div class="file-preview-head">
+              <div class="file-preview-info">
+                <span id="file-badge" class="tag file-badge"></span>
+                <strong id="file-name" class="file-name"></strong>
+                <span id="file-meta" class="file-meta muted"></span>
+              </div>
+              <button id="remove-file" type="button" class="btn btn-quiet btn-sm">
+                Remove file
+              </button>
+            </div>
+            <p id="file-warning" class="file-warning" hidden></p>
+            <details class="extract-preview-details">
+              <summary>Preview extracted text</summary>
+              <pre id="file-excerpt" class="extract-excerpt"></pre>
+            </details>
+          </div>
+
           <div class="composer-top">
             <label for="doc" class="field-label">Document text</label>
             <div class="sample-row" role="group" aria-label="Load a sample document">
@@ -222,10 +265,11 @@
         </div>
         <div class="info-grid">
           <article class="card info-card">
-            <h3>1. Paste your text</h3>
+            <h3>1. Upload or paste</h3>
             <p>
-              SideNote splits the document into numbered clauses while respecting common
-              abbreviations like Mr., Ms., Inc., and Php.
+              Upload a PDF, DOCX, or TXT file (up to 5 MB) or paste text directly. SideNote splits
+              the document into numbered clauses while respecting abbreviations like Mr., Ms., Inc.,
+              and Php.
             </p>
           </article>
           <article class="card info-card">

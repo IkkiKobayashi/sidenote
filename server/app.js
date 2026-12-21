@@ -2,8 +2,56 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { fileURLToPath } from 'node:url';
 import { analyze } from './analyze.js';
+import {
+  cleanupStaleTempFiles,
+  extractDocumentFromBuffer,
+  ExtractionError,
+  MAX_FILE_BYTES,
+} from './extract.js';
+
+const MAX_MULTIPART_OVERHEAD = 65536; // 64 KB for multipart boundaries & headers
+
+function readRawRequestBody(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+
+    req.on('data', (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        settled = true;
+        req.resume();
+        reject(
+          new ExtractionError(
+            413,
+            'FILE_TOO_LARGE',
+            'File exceeds the 5 MB limit. Upload a smaller document or paste the text directly.'
+          )
+        );
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks, total));
+    });
+
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
+}
 
 export function createApp() {
+  cleanupStaleTempFiles();
+
   const app = express();
   const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
@@ -25,6 +73,55 @@ export function createApp() {
       message: { error: 'Too many requests. Please try again in a few minutes.' },
     })
   );
+
+  app.use(
+    '/api/extract',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many upload requests. Please try again in a few minutes.' },
+    })
+  );
+
+  app.post('/api/extract', async (req, res, next) => {
+    const contentType = String(req.headers['content-type'] || '');
+    if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
+      return res.status(400).json({ error: 'Upload a file using multipart/form-data.' });
+    }
+
+    try {
+      const rawBody = await readRawRequestBody(req, MAX_FILE_BYTES + MAX_MULTIPART_OVERHEAD);
+      const webReq = new Request('http://localhost/api/extract', {
+        method: 'POST',
+        headers: { 'content-type': contentType },
+        body: rawBody,
+      });
+
+      const form = await webReq.formData();
+      const uploaded = form.get('file');
+      if (!uploaded || typeof uploaded.arrayBuffer !== 'function') {
+        return res.status(400).json({ error: 'No file was attached to the upload.' });
+      }
+
+      const buffer = Buffer.from(await uploaded.arrayBuffer());
+      const result = await extractDocumentFromBuffer({
+        buffer,
+        filename: uploaded.name || 'document',
+        mimeType: uploaded.type || '',
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof ExtractionError) {
+        return res.status(err.status).json({ error: err.message, code: err.code });
+      }
+      if (err?.name === 'TypeError' && /multipart|form/i.test(String(err.message))) {
+        return res.status(400).json({ error: 'Invalid file upload request.' });
+      }
+      next(err);
+    }
+  });
 
   app.use(express.json({ limit: '100kb' }));
   app.use(express.static(publicDir));

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
+import { buildDocx, buildPdf } from './fixtures.js';
 
 async function withServer(fn) {
   const app = createApp();
@@ -87,5 +88,75 @@ test('POST /api/analyze returns complete Milestone 1 payload shape', async () =>
     assert.equal(body.clauses.length, 2);
     assert.ok(body.categorizedQuestions);
     assert.ok(Array.isArray(body.questions));
+  });
+});
+
+// ---- Milestone 3 upload API tests ----
+test('POST /api/extract extracts valid TXT upload', async () => {
+  await withServer(async (baseUrl) => {
+    const fd = new FormData();
+    fd.append(
+      'file',
+      new Blob(['1. Rent. Tenant pays monthly rent of PHP 12,000 due on the 5th.'], { type: 'text/plain' }),
+      'lease.txt'
+    );
+    const res = await fetch(`${baseUrl}/api/extract`, { method: 'POST', body: fd });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.fileType, 'txt');
+    assert.equal(body.filename, 'lease.txt');
+    assert.match(body.text, /Tenant pays monthly rent/);
+  });
+});
+
+test('POST /api/extract extracts valid PDF upload', async () => {
+  await withServer(async (baseUrl) => {
+    const pdfBuf = buildPdf([
+      '1. Rent. Tenant pays PHP 12000 monthly rent.',
+      '2. Renewal. Renews automatically unless notice is sent.',
+    ]);
+    const fd = new FormData();
+    fd.append('file', new Blob([pdfBuf], { type: 'application/pdf' }), 'sample-lease.pdf');
+    const res = await fetch(`${baseUrl}/api/extract`, { method: 'POST', body: fd });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.fileType, 'pdf');
+    assert.equal(body.pageCount, 1);
+    assert.match(body.text, /Renews automatically/);
+  });
+});
+
+test('POST /api/extract extracts valid DOCX upload', async () => {
+  await withServer(async (baseUrl) => {
+    const docxBuf = buildDocx([
+      '1. Rent. Tenant pays PHP 15,000 monthly.',
+      '2. Late Fee. A penalty of 10% applies to late payments.',
+    ]);
+    const fd = new FormData();
+    fd.append(
+      'file',
+      new Blob([docxBuf], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      }),
+      'sample-contract.docx'
+    );
+    const res = await fetch(`${baseUrl}/api/extract`, { method: 'POST', body: fd });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.fileType, 'docx');
+    assert.match(body.text, /penalty of 10%/);
+  });
+});
+
+test('POST /api/extract rejects unsupported extensions and missing files', async () => {
+  await withServer(async (baseUrl) => {
+    const badFd = new FormData();
+    badFd.append('file', new Blob(['fake png bytes'], { type: 'image/png' }), 'photo.png');
+    const badRes = await fetch(`${baseUrl}/api/extract`, { method: 'POST', body: badFd });
+    assert.equal(badRes.status, 415);
+
+    const emptyFd = new FormData();
+    const emptyRes = await fetch(`${baseUrl}/api/extract`, { method: 'POST', body: emptyFd });
+    assert.equal(emptyRes.status, 400);
   });
 });

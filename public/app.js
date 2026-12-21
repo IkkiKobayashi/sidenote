@@ -1,5 +1,7 @@
 const MAX_CHARS = 20000;
 const MIN_CHARS = 20;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ALLOWED_UPLOAD_EXTS = ['.pdf', '.docx', '.txt'];
 
 const SAMPLES = {
   lease: [
@@ -40,6 +42,7 @@ const QUESTION_TABS = ['All', 'Financial', 'Termination', 'Responsibilities', 'C
 
 const state = {
   result: null,
+  uploadedFile: null,
   activeRiskFilter: 'all',
   activeQuestionTab: 'All',
   expandMode: 'auto', // 'auto' | 'all' | 'none'
@@ -53,6 +56,113 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function getFileExt(name) {
+  const idx = String(name || '').lastIndexOf('.');
+  return idx === -1 ? '' : name.slice(idx).toLowerCase();
+}
+
+function validateClientFile(file) {
+  const ext = getFileExt(file?.name);
+  if (ext === '.doc') {
+    return 'Legacy .doc files are not supported yet. Please save the file as .docx, .pdf, or .txt.';
+  }
+  if (!ALLOWED_UPLOAD_EXTS.includes(ext)) {
+    return 'Unsupported file format. Upload a PDF, DOCX, or TXT document.';
+  }
+  if (file.size === 0) {
+    return 'The selected file is empty.';
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return 'File exceeds the 5 MB limit. Upload a smaller document or paste the text directly.';
+  }
+  return null;
+}
+
+function hideFilePreview() {
+  state.uploadedFile = null;
+  $('#file-preview').hidden = true;
+  $('#file-name').textContent = '';
+  $('#file-badge').textContent = '';
+  $('#file-meta').textContent = '';
+  $('#file-warning').textContent = '';
+  $('#file-warning').hidden = true;
+  $('#file-excerpt').textContent = '';
+  $('#file-input').value = '';
+}
+
+function renderFilePreview(data) {
+  state.uploadedFile = data;
+  $('#file-badge').textContent = String(data.fileType || '').toUpperCase();
+  $('#file-name').textContent = data.filename || 'document';
+  const parts = [formatBytes(data.byteSize || 0)];
+  if (Number.isFinite(data.pageCount)) {
+    parts.push(`${data.pageCount} ${data.pageCount === 1 ? 'page' : 'pages'}`);
+  }
+  parts.push(`${(data.charCount || 0).toLocaleString()} characters`);
+  $('#file-meta').textContent = parts.join(' · ');
+
+  const warnEl = $('#file-warning');
+  if (data.warning) {
+    warnEl.textContent = data.warning;
+    warnEl.hidden = false;
+  } else {
+    warnEl.textContent = '';
+    warnEl.hidden = true;
+  }
+
+  const excerpt = data.text.length > 900 ? `${data.text.slice(0, 900).trimEnd()}…` : data.text;
+  $('#file-excerpt').textContent = excerpt;
+  $('#file-preview').hidden = false;
+}
+
+async function handleFileUpload(file) {
+  if (!file) return;
+  const msg = $('#msg');
+  const progress = $('#upload-progress');
+  const chooseBtn = $('#choose-file');
+  msg.textContent = '';
+
+  const clientError = validateClientFile(file);
+  if (clientError) {
+    hideFilePreview();
+    msg.textContent = clientError;
+    return;
+  }
+
+  chooseBtn.disabled = true;
+  progress.textContent = `Checking "${file.name}" and extracting text temporarily…`;
+  progress.hidden = false;
+
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/api/extract', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not extract text from this file.');
+
+    renderFilePreview(data);
+    $('#doc').value = data.text;
+    updateCharCount();
+    progress.textContent = 'Text extracted and loaded below. Review the preview, then select Analyze document.';
+  } catch (err) {
+    hideFilePreview();
+    progress.hidden = true;
+    msg.textContent =
+      err.message === 'Failed to fetch' || err instanceof SyntaxError
+        ? 'Cannot reach the SideNote server. Start it with npm start.'
+        : err.message;
+  } finally {
+    chooseBtn.disabled = false;
+    $('#file-input').value = '';
+  }
 }
 
 function updateCharCount() {
@@ -596,6 +706,7 @@ async function runAnalysis() {
 
   btn.disabled = true;
   btn.textContent = 'Analyzing…';
+  $('#upload-progress').hidden = true;
   startProgress();
 
   try {
@@ -635,10 +746,45 @@ function init() {
     );
   });
 
+  const dropzone = $('#dropzone');
+  const fileInput = $('#file-input');
+
+  $('#choose-file').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (file) void handleFileUpload(file);
+  });
+
+  $('#remove-file').addEventListener('click', () => {
+    hideFilePreview();
+    $('#upload-progress').hidden = true;
+    $('#upload-progress').textContent = '';
+  });
+
+  ['dragenter', 'dragover'].forEach((evtName) => {
+    dropzone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+  });
+
+  ['dragleave', 'dragend'].forEach((evtName) => {
+    dropzone.addEventListener(evtName, () => dropzone.classList.remove('dragover'));
+  });
+
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    const file = e.dataTransfer?.files && e.dataTransfer.files[0];
+    if (file) void handleFileUpload(file);
+  });
+
   document.querySelectorAll('[data-sample]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.sample;
       if (SAMPLES[key]) {
+        hideFilePreview();
+        $('#upload-progress').hidden = true;
         $('#doc').value = SAMPLES[key];
         $('#msg').textContent = '';
         updateCharCount();
@@ -651,6 +797,9 @@ function init() {
   $('#go').addEventListener('click', runAnalysis);
 
   $('#clear').addEventListener('click', () => {
+    hideFilePreview();
+    $('#upload-progress').hidden = true;
+    $('#upload-progress').textContent = '';
     $('#doc').value = '';
     $('#msg').textContent = '';
     $('#results').hidden = true;
