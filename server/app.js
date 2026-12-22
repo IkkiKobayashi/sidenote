@@ -82,6 +82,7 @@ export function createApp(options = {}) {
   };
 
   const app = express();
+  if (process.env.VERCEL) app.set('trust proxy', 1);
   const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
   app.disable('x-powered-by');
